@@ -1,0 +1,7 @@
+﻿employee_id: 'EMP 004'
+workspace_access: true
+external_communications: approval_required
+publishing: approval_required
+spending: approval_required
+production_deployment: approval_required
+secret_access: false

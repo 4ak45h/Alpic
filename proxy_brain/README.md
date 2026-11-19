@@ -1,0 +1,3 @@
+# ALPIC Proxy Brain
+
+Each employee's continuity namespace is keyed by employee ID in the relational `memories` table. Task assignments, structured messages, manual notes, execution checkpoints, status history, review feedback and provider usage have separate tables or typed memory events. `context_builder.build_brief()` gives an agent the current task and bounded relevant history, blocks completed work from running again, and keeps verification/source metadata attached. `memory_writer.record()` appends; it never silently overwrites a prior note. Database currently uses SQLite for local development; PostgreSQL migration/adapter is pending.

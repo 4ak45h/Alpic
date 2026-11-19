@@ -1,0 +1,127 @@
+"""CEO-controlled ALPIC OS API. AI calls are opt-in and never silently mocked."""
+from __future__ import annotations
+import hmac, json, os, uuid
+from datetime import datetime, timezone
+from typing import Literal
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from .database import connect, initialize, transaction
+from .registry import EMPLOYEES
+
+load_dotenv()
+app = FastAPI(title="ALPIC OS", version="0.1.0", description="CEO-controlled workforce operations API")
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000","http://127.0.0.1:3000"], allow_methods=["GET","POST","PATCH"], allow_headers=["Authorization","Content-Type"])
+@app.on_event("startup")
+def startup() -> None: initialize()
+
+def now() -> str: return datetime.now(timezone.utc).isoformat()
+def auth(authorization: str | None = Header(default=None)) -> str:
+    expected = os.getenv("CEO_API_TOKEN", "")
+    if not expected: raise HTTPException(503, "Set CEO_API_TOKEN in .env before using the CEO API.")
+    supplied = authorization.removeprefix("Bearer ") if authorization else ""
+    if not hmac.compare_digest(supplied, expected): raise HTTPException(401, "CEO authentication required.")
+    return "Akash"
+def audit(db, actor, action, entity, entity_id, detail):
+    db.execute("INSERT INTO audit(actor,action,entity_type,entity_id,detail,created_at) VALUES(?,?,?,?,?,?)", (actor,action,entity,entity_id,detail,now()))
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=2,max_length=180)
+    objective: str = Field(min_length=4,max_length=5000)
+    assigned_to: str
+    priority: Literal["Low","Normal","High","Urgent"] = "Normal"
+    due_at: str | None = None
+    budget_tokens: int | None = Field(default=None,ge=1,le=1000000)
+class StatusIn(BaseModel): status: Literal["TODO","ASSIGNED","IN_PROGRESS","WAITING","REVIEW","REVISION","APPROVED","DONE","BLOCKED","FAILED","CANCELLED"]
+class ApprovalIn(BaseModel): employee_id: str; task_id: str | None = None; reason: str; proposed_action: str; evidence: str; consequences: str
+class ApprovalDecision(BaseModel): decision: Literal["APPROVE","REJECT","REQUEST_CHANGES"]; note: str = Field(min_length=2,max_length=3000)
+class MessageIn(BaseModel): recipient: str; task_id: str | None = None; type: str; subject: str; content: str; priority: Literal["Low","Normal","High","Critical"] = "Normal"; required_action: str | None = None
+class MemoryIn(BaseModel): employee_id: str; task_id: str | None = None; kind: str; content: str; source: str | None = None; verified: bool = False
+class CommandIn(BaseModel): objective: str = Field(min_length=10,max_length=5000)
+
+def dicts(rows): return [dict(r) for r in rows]
+@app.get("/api/health")
+def health(): return {"status":"ok","database":"sqlite-local","ai_configured":bool(os.getenv("OPENAI_API_KEY")),"search_configured":bool(os.getenv("TAVILY_API_KEY"))}
+@app.get("/api/bootstrap")
+def bootstrap(_=Depends(auth)):
+    with connect() as db:
+        tasks=dicts(db.execute("SELECT * FROM tasks ORDER BY created_at DESC LIMIT 100").fetchall())
+        approvals=dicts(db.execute("SELECT * FROM approvals ORDER BY created_at DESC LIMIT 100").fetchall())
+        messages=dicts(db.execute("SELECT * FROM messages ORDER BY created_at DESC LIMIT 100").fetchall())
+        recent=dicts(db.execute("SELECT * FROM audit ORDER BY created_at DESC LIMIT 30").fetchall())
+        spend=db.execute("SELECT COALESCE(SUM(cost_usd),0) FROM usage").fetchone()[0]
+    return {"employees":EMPLOYEES,"tasks":tasks,"approvals":approvals,"messages":messages,"activity":recent,"spend_usd":spend,"integrations":{"ai":bool(os.getenv("OPENAI_API_KEY")),"search":bool(os.getenv("TAVILY_API_KEY")),"database":"SQLite local starter"}}
+@app.post("/api/tasks",status_code=201)
+def create_task(body: TaskIn, actor=Depends(auth)):
+    valid={e["id"] for e in EMPLOYEES if e["id"]!="EMP 002"}
+    if body.assigned_to not in valid: raise HTTPException(422,"Assign to an active employee.")
+    task_id="ALP-"+uuid.uuid4().hex[:8].upper(); stamp=now()
+    with transaction() as db:
+        db.execute("INSERT INTO tasks(id,title,objective,assigned_to,created_by,priority,status,due_at,created_at,updated_at,budget_tokens,next_step) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(task_id,body.title,body.objective,body.assigned_to,actor,body.priority,"ASSIGNED",body.due_at,stamp,stamp,body.budget_tokens,"Load proxy-brain context and check configured tools."))
+        db.execute("INSERT INTO memories(employee_id,task_id,kind,content,source,verified,created_at) VALUES(?,?,?,?,?,?,?)",(body.assigned_to,task_id,"task_assignment",body.objective,actor,1,stamp))
+        audit(db,actor,"TASK_CREATED","task",task_id,body.title)
+    return {"id":task_id,"status":"ASSIGNED"}
+@app.post("/api/commands",status_code=202)
+def command(body: CommandIn, actor=Depends(auth)):
+    """Persist an objective for SUN; execution requires explicitly configured provider."""
+    task=TaskIn(title="CEO objective intake",objective=body.objective,assigned_to="EMP 001",priority="High")
+    result=create_task(task,actor)
+    if not os.getenv("OPENAI_API_KEY"):
+        return {**result,"execution":"QUEUED","message":"SUN has the objective in the durable task queue. Configure OPENAI_API_KEY to enable agent execution."}
+    return {**result,"execution":"QUEUED","message":"Objective queued for SUN. Worker orchestration is not enabled in this milestone."}
+@app.patch("/api/tasks/{task_id}")
+def update_task(task_id: str, body: StatusIn, actor=Depends(auth)):
+    with transaction() as db:
+        row=db.execute("SELECT id FROM tasks WHERE id=?",(task_id,)).fetchone()
+        if not row: raise HTTPException(404,"Task not found.")
+        db.execute("UPDATE tasks SET status=?,updated_at=? WHERE id=?",(body.status,now(),task_id)); audit(db,actor,"TASK_STATUS_CHANGED","task",task_id,body.status)
+    return {"id":task_id,"status":body.status}
+@app.get("/api/messages")
+def get_messages(employee: str | None=None, task_id: str | None=None, priority: str | None=None, message_type: str | None=None, _=Depends(auth)):
+    clauses=[]; args=[]
+    for key,val in [("sender",employee),("task_id",task_id),("priority",priority),("type",message_type)]:
+        if val: clauses.append(f"{key}=?"); args.append(val)
+    query="SELECT * FROM messages"+(" WHERE "+" AND ".join(clauses) if clauses else "")+" ORDER BY created_at DESC"
+    with connect() as db: return dicts(db.execute(query,args).fetchall())
+@app.post("/api/messages",status_code=201)
+def send_message(body: MessageIn, actor=Depends(auth)):
+    mid="MSG-"+uuid.uuid4().hex[:8].upper(); stamp=now()
+    with transaction() as db:
+        db.execute("INSERT INTO messages(id,sender,recipient,task_id,type,subject,content,priority,created_at,required_action) VALUES(?,?,?,?,?,?,?,?,?,?)",(mid,"CEO",body.recipient,body.task_id,body.type,body.subject,body.content,body.priority,stamp,body.required_action))
+        db.execute("INSERT INTO memories(employee_id,task_id,kind,content,source,verified,created_at) VALUES(?,?,?,?,?,?,?)",(body.recipient,body.task_id,"message",body.content,mid,1,stamp)); audit(db,actor,"MESSAGE_SENT","message",mid,body.subject)
+    return {"id":mid,"created_at":stamp}
+@app.get("/api/approvals")
+def list_approvals(status: str="PENDING", _=Depends(auth)):
+    with connect() as db: return dicts(db.execute("SELECT * FROM approvals WHERE status=? ORDER BY created_at DESC",(status,)).fetchall())
+@app.post("/api/approvals",status_code=201)
+def request_approval(body: ApprovalIn, _=Depends(auth)):
+    aid="APR-"+uuid.uuid4().hex[:8].upper(); stamp=now()
+    with transaction() as db:
+        db.execute("INSERT INTO approvals(id,employee_id,task_id,reason,proposed_action,evidence,consequences,created_at) VALUES(?,?,?,?,?,?,?,?)",(aid,body.employee_id,body.task_id,body.reason,body.proposed_action,body.evidence,body.consequences,stamp)); audit(db,"EMPLOYEE","APPROVAL_REQUESTED","approval",aid,body.proposed_action)
+    return {"id":aid,"status":"PENDING"}
+@app.post("/api/approvals/{approval_id}/decision")
+def decide_approval(approval_id: str, body: ApprovalDecision, actor=Depends(auth)):
+    status={"APPROVE":"APPROVED","REJECT":"REJECTED","REQUEST_CHANGES":"CHANGES_REQUESTED"}[body.decision]
+    with transaction() as db:
+        row=db.execute("SELECT status FROM approvals WHERE id=?",(approval_id,)).fetchone()
+        if not row: raise HTTPException(404,"Approval not found.")
+        if row["status"]!="PENDING": raise HTTPException(409,"This approval already has a decision.")
+        db.execute("UPDATE approvals SET status=?,decision=?,decided_at=? WHERE id=?",(status,body.note,now(),approval_id)); audit(db,actor,"APPROVAL_DECIDED","approval",approval_id,status+": "+body.note)
+    return {"id":approval_id,"status":status}
+@app.get("/api/memory")
+def memories(employee: str|None=None, query: str|None=None, _=Depends(auth)):
+    where=[]; args=[]
+    if employee: where.append("employee_id=?"); args.append(employee)
+    if query: where.append("content LIKE ?"); args.append("%"+query+"%")
+    sql="SELECT * FROM memories"+(" WHERE "+" AND ".join(where) if where else "")+" ORDER BY created_at DESC LIMIT 200"
+    with connect() as db: return dicts(db.execute(sql,args).fetchall())
+@app.post("/api/memory",status_code=201)
+def add_memory(body: MemoryIn, actor=Depends(auth)):
+    stamp=now()
+    with transaction() as db:
+        cur=db.execute("INSERT INTO memories(employee_id,task_id,kind,content,source,verified,created_at) VALUES(?,?,?,?,?,?,?)",(body.employee_id,body.task_id,body.kind,body.content,body.source,int(body.verified),stamp)); audit(db,actor,"MEMORY_ADDED","memory",str(cur.lastrowid),body.kind)
+    return {"id":cur.lastrowid,"created_at":stamp}
+@app.get("/api/audit")
+def get_audit(limit: int=Query(default=100,ge=1,le=500), _=Depends(auth)):
+    with connect() as db: return dicts(db.execute("SELECT * FROM audit ORDER BY created_at DESC LIMIT ?",(limit,)).fetchall())

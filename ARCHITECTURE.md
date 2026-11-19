@@ -1,0 +1,25 @@
+# ALPIC OS architecture
+
+## Request flow
+
+`app/page.tsx` is the client UI. It authenticates API calls with a CEO bearer token held in session storage and loads actual company data from the FastAPI backend. The API validates request shapes with Pydantic and records state changes and audit entries in a database transaction. The employee registry is configuration, not invented execution telemetry.
+
+## Company services
+
+- `backend/api.py`: authenticated CEO/task, message, approval, memory and audit endpoints.
+- `backend/database.py`: relational local SQLite schema and transaction boundaries.
+- `backend/registry.py`: employee identities, colors and departments; EMP 002 is reserved.
+- `agents/<employee>/`: separate identity, system instructions, responsibilities, permission policy, entrypoint, tool boundary, memory/log namespace and documentation.
+- `proxy_brain/`: bounded task briefing, append-only memory writes and durable execution checkpoints.
+
+## Continuity and trust
+
+Memory rows preserve employee ID, task ID, event type, source, verification state and timestamp. Context retrieval scopes by employee and current task, includes only the most recent relevant events, and refuses to rerun tasks marked DONE or CANCELLED. External data must be treated as untrusted; employee prompts require source/evidence labels and prohibit fabricated tool results. Company decisions are kept append-only in a separate table. Important actions create audit entries.
+
+## Human control
+
+Task and draft operations are available to the CEO. Restricted action requests are recorded in an approval queue. A decision is one-time and audit logged. There are currently no publish, spend, external-send, production-deploy or record-deletion integrations exposed to agents.
+
+## Current boundary
+
+This is the first local application slice, not a production-grade multi-agent runtime. Provider calls, durable queue/workers, PostgreSQL migrations, production authentication, rate limits, code sandbox, token/cost limits, revision orchestration and integration smoke tests remain planned. SQLite is explicitly identified in the API health response and documentation. Do not configure a PostgreSQL URL until the adapter is implemented.
