@@ -6,7 +6,9 @@
 
 ## Company services
 
-- `backend/api.py`: authenticated CEO/task, message, approval, memory and audit endpoints.
+- `backend/api.py`: authenticated CEO/task, explicit run, message, approval, memory and audit endpoints.
+- `backend/provider.py`: opt-in OpenAI completions and Tavily search with bounded timeouts.
+- `backend/runner.py`: idempotent task starts, task token caps, provider usage capture, SUN delegation, MARS review/revisions and SATURN's deterministic reports.
 - `backend/database.py`: relational local SQLite schema and transaction boundaries.
 - `backend/registry.py`: employee identities, colors and departments; EMP 002 is reserved.
 - `agents/<employee>/`: separate identity, system instructions, responsibilities, permission policy, entrypoint, tool boundary, memory/log namespace and documentation.
@@ -22,4 +24,4 @@ Task and draft operations are available to the CEO. Restricted action requests a
 
 ## Current boundary
 
-This is the first local application slice, not a production-grade multi-agent runtime. Provider calls, durable queue/workers, PostgreSQL migrations, production authentication, rate limits, code sandbox, token/cost limits, revision orchestration and integration smoke tests remain planned. SQLite is explicitly identified in the API health response and documentation. Do not configure a PostgreSQL URL until the adapter is implemented.
+This is a local application slice, not a production-grade multi-agent runtime. Provider execution is synchronous and manually started; durable queue/workers, PostgreSQL migrations, production authentication, rate limits, a code sandbox, company-wide cost limits and real-provider smoke tests remain planned. SQLite is explicitly identified in the API health response and documentation. Do not configure a PostgreSQL URL until the adapter is implemented.

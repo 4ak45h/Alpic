@@ -18,22 +18,27 @@ The API creates `data/alpic.db` automatically on first run. Check `/api/health` 
 - CEO token gate on protected API operations.
 - Create, assign and update persisted tasks; reject assignment to the reserved seat.
 - CEO business-objective intake persisted to SUN's queue.
+- Explicit task runs from the board/profile when providers are configured; atomic task locks and recoverable error checkpoints prevent duplicate or lost work.
+- SUN validates plans before delegating; specialist tasks wait for plan approval.
+- MERCURY's Tavily search, source-linked deliverable and search-call logging; no credentials/results means no report is invented.
+- Provider-reported input/output/cached tokens, review and revision tasks, and MARS feedback handoff to the original employee's memory.
+- SATURN's deterministic operational snapshot without an LLM call.
 - CEO approval queue with one-time approve, reject and request-changes decisions.
 - Structured internal messages copied into the recipient's memory namespace.
 - Employee-specific memory, bounded task-context construction, source/verification labels and recoverable execution checkpoints.
 - Audit history and persisted employee registry.
 - Responsive command center, employee directory/profile, task board, communication center, approval center, memory search, reports and runtime settings.
 
-Agent execution is not simulated. No OpenAI or search credentials were present during setup, and this repository does not yet have a durable worker. SUN objectives are queued and clearly report that execution is pending. Mercury web search, provider-backed employee execution and resource accounting from actual provider usage require the worker/integration milestone. An AI key alone does not enable execution yet.
+Agent execution is not simulated. No OpenAI or search credentials were present during setup, so no real provider run was performed. SUN objectives are queued; use the Task Manager run control to start explicit execution after configuring credentials. MERCURY requires both Tavily and OpenAI keys. Missing credentials or provider errors leave a recoverable WAITING task. Execution is synchronous and manually triggered, not an unattended durable worker. Jupiter command execution remains disabled until an isolated sandbox exists.
 
 ## Persistence and deployment status
 
 This development milestone uses SQLite so task and memory continuity can be run locally without external services. PostgreSQL is the required production database in the design brief, but the production adapter, migrations, backup/restore automation and pgvector retrieval are pending. The backend currently rejects a PostgreSQL `DATABASE_URL` rather than implying it works. Do not deploy this local starter as a production company system.
 
-CEO auth is a shared bearer token for this local starter, not a production identity/session system. Set a strong token and keep the API bound to localhost. Production authentication, rate limiting, durable queue, isolated code execution, employee instruction editing, full resource budgets, sandboxing, Git isolation and deployment approvals are outstanding. Publishing/spend/deployment tools are not exposed.
+CEO auth is a shared bearer token for this local starter, not a production identity/session system. Set a strong token and keep the API bound to localhost. Production authentication, rate limiting, durable queue, isolated code execution, employee instruction editing, company-wide/daily/monthly budgets, sandboxing, Git isolation and deployment approvals are outstanding. Cost values are not estimated when the provider does not report them. Publishing/spend/deployment tools are not exposed.
 
 ## Checks
 
-Run persistence and continuity tests with `python -m unittest backend.tests.test_proxy_brain -v`. Frontend build: `npm run build`. Backend install/start commands are above. No real-provider smoke test is included until credentials and an execution worker are configured.
+Run all local checks with `python -m unittest backend.tests.test_proxy_brain backend.tests.test_api backend.tests.test_workflow -v`. Frontend build: `npm run build`. Backend install/start commands are above. Mocked provider workflows are tested; no real-provider smoke test was run because credentials are not configured.
 
 The Stitch HTML/PNG design references were extracted into `.design-reference/` for local design inspection and excluded from Git. They are not executable application code.

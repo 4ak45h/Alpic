@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from .database import connect, initialize, transaction
 from .registry import EMPLOYEES
+from .runner import BudgetExhausted, ExecutionConflict, run_task
+from .provider import IntegrationUnavailable
 
 load_dotenv()
 app = FastAPI(title="ALPIC OS", version="0.1.0", description="CEO-controlled workforce operations API")
@@ -46,12 +48,14 @@ def health(): return {"status":"ok","database":"sqlite-local","ai_configured":bo
 @app.get("/api/bootstrap")
 def bootstrap(_=Depends(auth)):
     with connect() as db:
+        statuses={r["id"]:r["status"] for r in db.execute("SELECT id,status FROM employees").fetchall()}
         tasks=dicts(db.execute("SELECT * FROM tasks ORDER BY created_at DESC LIMIT 100").fetchall())
         approvals=dicts(db.execute("SELECT * FROM approvals ORDER BY created_at DESC LIMIT 100").fetchall())
         messages=dicts(db.execute("SELECT * FROM messages ORDER BY created_at DESC LIMIT 100").fetchall())
         recent=dicts(db.execute("SELECT * FROM audit ORDER BY created_at DESC LIMIT 30").fetchall())
-        spend=db.execute("SELECT COALESCE(SUM(cost_usd),0) FROM usage").fetchone()[0]
-    return {"employees":EMPLOYEES,"tasks":tasks,"approvals":approvals,"messages":messages,"activity":recent,"spend_usd":spend,"integrations":{"ai":bool(os.getenv("OPENAI_API_KEY")),"search":bool(os.getenv("TAVILY_API_KEY")),"database":"SQLite local starter"}}
+        spend_row=db.execute("SELECT SUM(cost_usd),COUNT(cost_usd),COUNT(*) FROM usage").fetchone()
+    employees=[{**e,"status":statuses.get(e["id"],e["status"])} for e in EMPLOYEES]
+    return {"employees":employees,"tasks":tasks,"approvals":approvals,"messages":messages,"activity":recent,"spend_usd":spend_row[0] if spend_row[1] else None,"usage_records":spend_row[2],"integrations":{"ai":bool(os.getenv("OPENAI_API_KEY")),"search":bool(os.getenv("TAVILY_API_KEY")),"database":"SQLite local starter"}}
 @app.post("/api/tasks",status_code=201)
 def create_task(body: TaskIn, actor=Depends(auth)):
     valid={e["id"] for e in EMPLOYEES if e["id"]!="EMP 002"}
@@ -77,6 +81,18 @@ def update_task(task_id: str, body: StatusIn, actor=Depends(auth)):
         if not row: raise HTTPException(404,"Task not found.")
         db.execute("UPDATE tasks SET status=?,updated_at=? WHERE id=?",(body.status,now(),task_id)); audit(db,actor,"TASK_STATUS_CHANGED","task",task_id,body.status)
     return {"id":task_id,"status":body.status}
+@app.post("/api/tasks/{task_id}/run")
+def execute_task(task_id: str, actor=Depends(auth)):
+    """Explicit CEO-triggered execution. A configured provider is required."""
+    try:
+        result=run_task(task_id)
+    except LookupError as exc: raise HTTPException(404,str(exc)) from exc
+    except ExecutionConflict as exc: raise HTTPException(409,str(exc)) from exc
+    except BudgetExhausted as exc: raise HTTPException(429,str(exc)) from exc
+    except IntegrationUnavailable as exc: raise HTTPException(503,str(exc)) from exc
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+    with transaction() as db: audit(db,actor,"TASK_EXECUTED","task",task_id,"Deliverable stored; independent review routed where applicable.")
+    return result
 @app.get("/api/messages")
 def get_messages(employee: str | None=None, task_id: str | None=None, priority: str | None=None, message_type: str | None=None, _=Depends(auth)):
     clauses=[]; args=[]

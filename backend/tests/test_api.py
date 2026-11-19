@@ -1,6 +1,7 @@
 """HTTP-level authorization and CEO-control checks against an isolated local database."""
 import os
 import uuid
+from unittest.mock import patch
 from pathlib import Path
 import unittest
 from fastapi.testclient import TestClient
@@ -28,5 +29,21 @@ class CompanyApiTests(unittest.TestCase):
         decided=self.client.post(f"/api/approvals/{approval_id}/decision",headers=self.auth,json={"decision":"REQUEST_CHANGES","note":"Remove unverified outcomes"})
         self.assertEqual(decided.json()["status"],"CHANGES_REQUESTED")
         self.assertEqual(self.client.post(f"/api/approvals/{approval_id}/decision",headers=self.auth,json={"decision":"APPROVE","note":"ok"}).status_code,409)
+
+    @patch.dict(os.environ,{"OPENAI_API_KEY":"","TAVILY_API_KEY":""})
+    def test_run_without_credentials_saves_waiting_checkpoint(self):
+        created=self.client.post("/api/tasks",headers=self.auth,json={"title":"Research demand","objective":"Research current parent demand with evidence","assigned_to":"EMP 003"})
+        task_id=created.json()["id"]
+        result=self.client.post(f"/api/tasks/{task_id}/run",headers=self.auth)
+        self.assertEqual(result.status_code,503)
+        task=next(t for t in self.client.get("/api/bootstrap",headers=self.auth).json()["tasks"] if t["id"]==task_id)
+        self.assertEqual(task["status"],"WAITING")
+
+    @patch.dict(os.environ,{"OPENAI_API_KEY":"","TAVILY_API_KEY":""})
+    def test_run_requires_configured_integration_and_is_audited(self):
+        created=self.client.post("/api/tasks",headers=self.auth,json={"title":"Market research","objective":"Find evidence about Indian online education demand","assigned_to":"EMP 003"})
+        result=self.client.post(f"/api/tasks/{created.json()['id']}/run",headers=self.auth)
+        self.assertEqual(result.status_code,503)
+        self.assertIn("TAVILY_API_KEY",result.json()["detail"])
 
 if __name__=="__main__": unittest.main()

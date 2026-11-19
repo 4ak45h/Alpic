@@ -8,6 +8,7 @@
 - [x] Add relational local schema for task state, dependencies, executions, messages, approvals, memories, decisions, usage and audit events.
 - [x] Add CEO token gate and approval decision endpoints.
 - [x] Add employee-scoped proxy-brain briefing, append-only memory and checkpoints.
+- [x] Add explicit provider-gated execution, Tavily search, provider usage capture, SATURN reports and MARS review/revision handoffs.
 - [x] Implement live UI flows for tasks, messages, approvals, memory, directory and analytics.
 - [x] Document actual capability boundary and provider configuration requirements.
 
@@ -16,10 +17,11 @@
 - [x] Install dependencies; compile frontend and exercise API routes in this environment.
 - [ ] PostgreSQL adapter, Alembic migrations, backup/restore and deployment health checks.
 - [ ] Production CEO identity/session auth, role controls, rate limiting and security review.
-- [ ] Durable worker queue with idempotency locks, restart recovery and Saturn monitoring.
-- [ ] Real OpenAI worker integration with provider-reported token/cost budgets and safe rest states.
-- [ ] Mercury search/page retrieval integration, source/date extraction and research evidence workflow.
-- [ ] Earth spreadsheet/forecast tools, Mars review/revision engine, Venus content drafts and Jupiter isolated test runner.
+- [ ] Durable worker queue with restart recovery and Saturn monitoring (runs are currently synchronous/manual with compare-and-set locks).
+- [ ] Company-wide and daily/monthly budgets; provider token use is recorded, cost pricing is not estimated.
+- [ ] Mercury page retrieval/date extraction beyond Tavily snippets; live search requires configured credentials.
+- [ ] Earth spreadsheet/forecast tools and Jupiter isolated test runner.
+- [x] MARS review/revision flow and provider-backed VENUS drafts.
 - [ ] CEO approval creation UI, decision history UI and delegated task dependencies/review links.
 - [ ] Resource monitor, editable instruction/settings storage and production backup operations.
-- [ ] End-to-end mocked-provider and credential-gated integration validation.
+- [x] Mocked-provider workflow validation; credential-gated real integrations remain untested.

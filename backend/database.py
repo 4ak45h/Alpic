@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS tasks(
  id TEXT PRIMARY KEY, title TEXT NOT NULL, objective TEXT NOT NULL, assigned_to TEXT NOT NULL,
  created_by TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'Normal', status TEXT NOT NULL DEFAULT 'TODO',
  due_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, revision_count INTEGER NOT NULL DEFAULT 0,
- review_status TEXT NOT NULL DEFAULT 'NOT_REVIEWED', budget_tokens INTEGER, next_step TEXT
+ review_status TEXT NOT NULL DEFAULT 'NOT_REVIEWED', budget_tokens INTEGER, next_step TEXT,
+ review_of TEXT REFERENCES tasks(id), revision_of TEXT REFERENCES tasks(id)
 );
 CREATE TABLE IF NOT EXISTS dependencies(task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
  depends_on TEXT NOT NULL REFERENCES tasks(id), PRIMARY KEY(task_id,depends_on));
@@ -59,7 +60,7 @@ CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT, employ
 CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY AUTOINCREMENT, summary TEXT NOT NULL,
  decided_by TEXT NOT NULL, scope TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS usage(id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL,
- task_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cost_usd REAL, duration_ms INTEGER,
+ task_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cached_tokens INTEGER, cost_usd REAL, duration_ms INTEGER,
  recorded_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS tool_executions(id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL,
  task_id TEXT, tool_name TEXT NOT NULL, input_summary TEXT NOT NULL, status TEXT NOT NULL,
