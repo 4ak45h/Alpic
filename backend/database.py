@@ -6,6 +6,7 @@ documented deployment milestone; DATABASE_URL must not imply SQLite is productio
 from __future__ import annotations
 import os
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
 from typing import Iterator
@@ -22,6 +23,14 @@ def database_path() -> Path:
 
 SCHEMA = """
 PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS employees(
+ id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, position TEXT NOT NULL,
+ department TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'IDLE', active INTEGER NOT NULL DEFAULT 1,
+ color TEXT NOT NULL, description TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS employee_instructions(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL REFERENCES employees(id),
+ version INTEGER NOT NULL, system_prompt TEXT NOT NULL, updated_by TEXT NOT NULL,
+ updated_at TEXT NOT NULL, UNIQUE(employee_id,version));
 CREATE TABLE IF NOT EXISTS tasks(
  id TEXT PRIMARY KEY, title TEXT NOT NULL, objective TEXT NOT NULL, assigned_to TEXT NOT NULL,
  created_by TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'Normal', status TEXT NOT NULL DEFAULT 'TODO',
@@ -32,6 +41,12 @@ CREATE TABLE IF NOT EXISTS dependencies(task_id TEXT NOT NULL REFERENCES tasks(i
  depends_on TEXT NOT NULL REFERENCES tasks(id), PRIMARY KEY(task_id,depends_on));
 CREATE TABLE IF NOT EXISTS executions(id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id),
  employee_id TEXT NOT NULL, action TEXT NOT NULL, result TEXT NOT NULL, stage TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id),
+ reviewer_id TEXT NOT NULL, verdict TEXT NOT NULL, feedback TEXT NOT NULL, revision_round INTEGER NOT NULL,
+ created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS revisions(id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id),
+ employee_id TEXT NOT NULL, review_id INTEGER NOT NULL REFERENCES reviews(id), revision_round INTEGER NOT NULL,
+ status TEXT NOT NULL, deliverable TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, sender TEXT NOT NULL, recipient TEXT NOT NULL,
  task_id TEXT, type TEXT NOT NULL, subject TEXT NOT NULL, content TEXT NOT NULL, priority TEXT NOT NULL,
  created_at TEXT NOT NULL, required_action TEXT, acknowledged INTEGER NOT NULL DEFAULT 0);
@@ -46,6 +61,12 @@ CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY AUTOINCREMENT, summa
 CREATE TABLE IF NOT EXISTS usage(id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL,
  task_id TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cost_usd REAL, duration_ms INTEGER,
  recorded_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tool_executions(id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL,
+ task_id TEXT, tool_name TEXT NOT NULL, input_summary TEXT NOT NULL, status TEXT NOT NULL,
+ result_summary TEXT, started_at TEXT NOT NULL, finished_at TEXT);
+CREATE TABLE IF NOT EXISTS knowledge_documents(id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id TEXT NOT NULL,
+ task_id TEXT, title TEXT NOT NULL, uri TEXT NOT NULL, content_type TEXT, source TEXT, verified INTEGER NOT NULL DEFAULT 0,
+ created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT NOT NULL,
  action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT, detail TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_task_status ON tasks(status);
@@ -71,6 +92,20 @@ def connect() -> sqlite3.Connection:
 def initialize() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        # Keep the canonical directory mirrored in relational storage. EMP 002 is
+        # represented as inactive and has no prompt or execution identity.
+        from .registry import EMPLOYEES
+        stamp=datetime.now(timezone.utc).isoformat()
+        for employee in EMPLOYEES:
+            active=int(employee["id"]!="EMP 002")
+            conn.execute("INSERT INTO employees(id,slug,name,position,department,status,active,color,description) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,name=excluded.name,position=excluded.position,department=excluded.department,active=excluded.active,color=excluded.color,description=excluded.description",(employee["id"],employee["slug"],employee["name"],employee["position"],employee["department"],employee["status"],active,employee["color"],employee["description"]))
+            if active:
+                from pathlib import Path
+                prompt_path=Path(__file__).resolve().parents[1]/"agents"/employee["slug"]/"system_prompt.md"
+                prompt=prompt_path.read_text(encoding="utf-8")
+                present=conn.execute("SELECT id FROM employee_instructions WHERE employee_id=? ORDER BY version DESC LIMIT 1",(employee["id"],)).fetchone()
+                if not present:
+                    conn.execute("INSERT INTO employee_instructions(employee_id,version,system_prompt,updated_by,updated_at) VALUES(?,?,?,?,?)",(employee["id"],1,prompt,"system",stamp))
 
 @contextmanager
 def transaction() -> Iterator[sqlite3.Connection]:

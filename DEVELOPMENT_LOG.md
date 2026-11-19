@@ -8,6 +8,7 @@
 - Established a Next.js/React/TypeScript UI and Python/FastAPI API configuration.
 - Implemented a restrained, responsive ALPIC workspace UI with command center, directory, profile, task board, communication center, approval queue, company memory, reports and integration/settings views.
 - Added database-backed tasks, employee assignment notes, messages, approvals, decisions, execution checkpoints, memories, provider usage and audit events.
+- Persisted employee registry and instruction versions; added normalized review, revision, tool-execution and knowledge-document tables.
 - Added CEO bearer-token checks, a reserved EMP 002 entry and independent employee instruction/policy folders.
 - Added proxy-brain context assembly, verification/source labels, append-only memory writes and task completion guard.
 - Added unit tests for memory persistence, completed-task guard and checkpoint recovery.

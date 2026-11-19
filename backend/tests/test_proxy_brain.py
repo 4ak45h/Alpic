@@ -50,4 +50,14 @@ class ProxyBrainTests(unittest.TestCase):
         self.assertEqual(event[0],"WAITING")
         self.assertIn("credentials missing",event[1])
 
+    def test_employee_registry_and_instruction_version_are_persisted(self):
+        from backend.database import connect
+        with connect() as db:
+            reserved=db.execute("SELECT active FROM employees WHERE id='EMP 002'").fetchone()
+            sun=db.execute("SELECT version FROM employee_instructions WHERE employee_id='EMP 001'").fetchone()
+            count=db.execute("SELECT COUNT(*) FROM employees").fetchone()[0]
+        self.assertEqual(count,8)
+        self.assertEqual(reserved[0],0)
+        self.assertEqual(sun[0],1)
+
 if __name__=="__main__": unittest.main()
