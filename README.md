@@ -13,6 +13,8 @@ ALPIC OS is a CEO-controlled workforce operations workspace for ALPIC. It contai
 
 The API creates `data/alpic.db` automatically on first run. Check `/api/health` for database and provider configuration state. API documentation is at `/docs` while the local backend is running.
 
+For a detailed walkthrough of every screen and service, environment setup, task workflows, limits, backups, API routes, and troubleshooting, see [docs/OPERATOR_GUIDE.md](docs/OPERATOR_GUIDE.md).
+
 ## What works in this starter
 
 - CEO token gate on protected API operations.
