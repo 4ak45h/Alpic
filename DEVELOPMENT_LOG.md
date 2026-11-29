@@ -1,5 +1,28 @@
 # Development log
 
+## 2026-11-29 — EARTH financial model and official asset integrity
+
+### Implemented
+
+- Added EARTH's deterministic course feasibility calculations for revenue, fixed and variable costs, profit, contribution, break-even, acquisition cost, lead conversion and optional learner scenarios.
+- Added a CEO-facing model dialog for assigned EARTH tasks. Submitting creates a saved deliverable and routes a separate review task to MARS.
+- Added API workflow checks for successful calculations, employee restrictions, incomplete scenarios and MARS handoff.
+- Added SHA-256 regression checks proving `emp_logo/` files remain byte-identical to the logos served by the UI.
+- Added a CEO-authenticated resource endpoint and UI for recorded tokens, provider costs, model-call durations, task budget progress and tool outcomes.
+- Recorded elapsed provider-call duration alongside usage metadata; costs stay unpriced unless an actual cost value is recorded.
+
+### Boundary
+
+- The model uses only values entered by the CEO. It does not perform market research, predict enrollment, access financial accounts or make a spending decision.
+- Existing production gaps remain: PostgreSQL, durable background execution, real-provider verification, production authentication and Jupiter isolation.
+
+### Verification
+
+- `python -m unittest backend.tests.test_proxy_brain backend.tests.test_api backend.tests.test_workflow backend.tests.test_employee_assets -v` — 18 tests passed.
+- `npm run build` — passed, including the production TypeScript check.
+- `python -m compileall -q backend proxy_brain agents` and `git diff --check` — passed.
+- No live OpenAI or Tavily request was made; the local test suite uses mocked integrations.
+
 ## 2026-11-20 — Initial local implementation
 
 ### Implemented

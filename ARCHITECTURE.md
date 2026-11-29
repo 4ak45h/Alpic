@@ -8,8 +8,9 @@
 
 - `backend/api.py`: authenticated CEO/task, explicit run, message, approval, memory and audit endpoints.
 - `backend/provider.py`: opt-in OpenAI completions and Tavily search with bounded timeouts.
-- `backend/runner.py`: idempotent task starts, task token caps, provider usage capture, SUN delegation, MARS review/revisions and SATURN's deterministic reports.
+- `backend/runner.py`: idempotent task starts, task token caps, provider usage capture, SUN delegation, MARS review/revisions, SATURN's deterministic reports and EARTH's locally calculated course feasibility model.
 - `backend/database.py`: relational local SQLite schema and transaction boundaries.
+- `GET /api/resources`: CEO-authenticated aggregation of actual token usage, recorded costs, completed call duration, active task budgets and tool outcomes.
 - `backend/registry.py`: employee identities, colors and departments; EMP 002 is reserved.
 - `agents/<employee>/`: separate identity, system instructions, responsibilities, permission policy, entrypoint, tool boundary, memory/log namespace and documentation.
 - `proxy_brain/`: bounded task briefing, append-only memory writes and durable execution checkpoints.
@@ -21,6 +22,8 @@ Memory rows preserve employee ID, task ID, event type, source, verification stat
 ## Human control
 
 Task and draft operations are available to the CEO. Restricted action requests are recorded in an approval queue. A decision is one-time and audit logged. There are currently no publish, spend, external-send, production-deploy or record-deletion integrations exposed to agents.
+
+EARTH's `/api/tasks/{task_id}/earth-analysis` endpoint accepts bounded, validated financial inputs only for EMP 005 tasks. The Python formulas do not fetch external data or invent defaults beyond zero-valued optional cost fields. The report and inputs are persisted and routed to a MARS review task.
 
 ## Current boundary
 

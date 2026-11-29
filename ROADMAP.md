@@ -22,6 +22,9 @@
 - [ ] Mercury page retrieval/date extraction beyond Tavily snippets; live search requires configured credentials.
 - [ ] Earth spreadsheet/forecast tools and Jupiter isolated test runner.
 - [x] MARS review/revision flow and provider-backed VENUS drafts.
+- [x] EARTH course-feasibility model with traceable formulas, validated CEO inputs and MARS review handoff.
+- [x] Preserve official employee logo files and verify ID-to-logo mappings plus extracted-original hashes.
+- [x] Resource monitor backed by persisted provider usage, model-call duration and active task token budgets; missing price data remains explicitly unpriced.
 - [ ] CEO approval creation UI, decision history UI and delegated task dependencies/review links.
-- [ ] Resource monitor, editable instruction/settings storage and production backup operations.
+- [ ] Editable instruction/settings storage and production backup operations.
 - [x] Mocked-provider workflow validation; credential-gated real integrations remain untested.

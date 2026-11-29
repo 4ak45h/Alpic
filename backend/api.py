@@ -10,7 +10,9 @@ from pydantic import BaseModel, Field
 from .database import connect, initialize, transaction
 from .registry import EMPLOYEES
 from .runner import BudgetExhausted, ExecutionConflict, run_task
+from .runner import run_earth_financial_analysis
 from .provider import IntegrationUnavailable
+from agents.earth.financial_analysis import FinancialInputs
 
 load_dotenv()
 app = FastAPI(title="ALPIC OS", version="0.1.0", description="CEO-controlled workforce operations API")
@@ -56,6 +58,16 @@ def bootstrap(_=Depends(auth)):
         spend_row=db.execute("SELECT SUM(cost_usd),COUNT(cost_usd),COUNT(*) FROM usage").fetchone()
     employees=[{**e,"status":statuses.get(e["id"],e["status"])} for e in EMPLOYEES]
     return {"employees":employees,"tasks":tasks,"approvals":approvals,"messages":messages,"activity":recent,"spend_usd":spend_row[0] if spend_row[1] else None,"usage_records":spend_row[2],"integrations":{"ai":bool(os.getenv("OPENAI_API_KEY")),"search":bool(os.getenv("TAVILY_API_KEY")),"database":"SQLite local starter"}}
+@app.get("/api/resources")
+def resources(_=Depends(auth)):
+    """Return actual recorded provider use, task token budgets and tool outcomes."""
+    with connect() as db:
+        totals=dict(db.execute("SELECT COUNT(*) calls,COALESCE(SUM(input_tokens),0) input_tokens,COALESCE(SUM(output_tokens),0) output_tokens,COALESCE(SUM(cached_tokens),0) cached_tokens,SUM(cost_usd) recorded_cost_usd,COUNT(cost_usd) priced_calls,AVG(duration_ms) average_duration_ms FROM usage").fetchone())
+        by_employee=dicts(db.execute("SELECT e.id employee_id,e.name,COUNT(u.id) calls,COALESCE(SUM(u.input_tokens),0) input_tokens,COALESCE(SUM(u.output_tokens),0) output_tokens,SUM(u.cost_usd) recorded_cost_usd FROM employees e LEFT JOIN usage u ON u.employee_id=e.id WHERE e.id!='EMP 002' GROUP BY e.id,e.name ORDER BY e.id").fetchall())
+        recent=dicts(db.execute("SELECT u.id,u.employee_id,e.name employee_name,u.task_id,t.title task_title,u.model,u.input_tokens,u.output_tokens,u.cached_tokens,u.cost_usd,u.duration_ms,u.recorded_at FROM usage u LEFT JOIN employees e ON e.id=u.employee_id LEFT JOIN tasks t ON t.id=u.task_id ORDER BY u.recorded_at DESC,u.id DESC LIMIT 50").fetchall())
+        budgets=dicts(db.execute("SELECT t.id task_id,t.title,t.assigned_to,t.status,COALESCE(t.budget_tokens,?) budget_tokens,COALESCE(SUM(COALESCE(u.input_tokens,0)+COALESCE(u.output_tokens,0)),0) used_tokens FROM tasks t LEFT JOIN usage u ON u.task_id=t.id WHERE t.status NOT IN ('DONE','CANCELLED') GROUP BY t.id ORDER BY t.updated_at DESC LIMIT 50",(int(os.getenv("MAX_TOKENS_PER_TASK","20000")),)).fetchall())
+        tools=dicts(db.execute("SELECT status,COUNT(*) count FROM tool_executions GROUP BY status").fetchall())
+    return {"totals":totals,"by_employee":by_employee,"recent":recent,"task_budgets":budgets,"tool_outcomes":tools,"cost_note":"Costs are shown only when a usage record contains a provider-supplied or configured cost. No price is inferred."}
 @app.post("/api/tasks",status_code=201)
 def create_task(body: TaskIn, actor=Depends(auth)):
     valid={e["id"] for e in EMPLOYEES if e["id"]!="EMP 002"}
@@ -92,6 +104,17 @@ def execute_task(task_id: str, actor=Depends(auth)):
     except IntegrationUnavailable as exc: raise HTTPException(503,str(exc)) from exc
     except ValueError as exc: raise HTTPException(422,str(exc)) from exc
     with transaction() as db: audit(db,actor,"TASK_EXECUTED","task",task_id,"Deliverable stored; independent review routed where applicable.")
+    return result
+@app.post("/api/tasks/{task_id}/earth-analysis")
+def earth_analysis(task_id: str, body: FinancialInputs, actor=Depends(auth)):
+    """EARTH's deterministic Python model; inputs and formulas are retained for review."""
+    try:
+        result=run_earth_financial_analysis(task_id,body)
+    except LookupError as exc: raise HTTPException(404,str(exc)) from exc
+    except ExecutionConflict as exc: raise HTTPException(409,str(exc)) from exc
+    except ValueError as exc: raise HTTPException(422,str(exc)) from exc
+    except RuntimeError as exc: raise HTTPException(500,str(exc)) from exc
+    with transaction() as db: audit(db,actor,"EARTH_FINANCIAL_MODEL_CREATED","task",task_id,"Deterministic calculation saved; MARS review queued.")
     return result
 @app.get("/api/messages")
 def get_messages(employee: str | None=None, task_id: str | None=None, priority: str | None=None, message_type: str | None=None, _=Depends(auth)):

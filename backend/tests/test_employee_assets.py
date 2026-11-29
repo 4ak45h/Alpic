@@ -1,6 +1,7 @@
 """Keep every official employee ID bound to its original, named logo asset."""
 import re
 import struct
+import hashlib
 import unittest
 from pathlib import Path
 
@@ -30,6 +31,20 @@ class EmployeeAssetTests(unittest.TestCase):
                 data=path.read_bytes()
                 self.assertEqual(data[:8],b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(struct.unpack(">II",data[16:24]),(1024,1024))
+
+    def test_extracted_emp_logo_files_are_the_same_official_originals(self):
+        source_names={
+            "EMP 001":"emp001_sun.png", "EMP 003":"emp003_mercury.png",
+            "EMP 004":"emp004_venus.png", "EMP 005":"emp005_earth.png",
+            "EMP 006":"emp006_mars.png", "EMP 007":"emp007_jupiter.png",
+            "EMP 008":"emp008_saturn.png",
+        }
+        for employee_id, filename in source_names.items():
+            with self.subTest(employee=employee_id):
+                original=(ROOT/"emp_logo"/filename).read_bytes()
+                served=(ROOT/"public/assets/employee-logos"/EXPECTED[employee_id]).read_bytes()
+                self.assertEqual(hashlib.sha256(original).digest(),hashlib.sha256(served).digest())
+        self.assertEqual(set(source_names),set(EXPECTED))
 
     def test_shared_avatar_component_is_used_across_employee_surfaces(self):
         for usage in (

@@ -59,7 +59,10 @@ def run_task(task_id: str) -> dict:
         _record_execution(db,task_id,employee_id,"Started task execution","Execution lock acquired","STARTED")
     try:
         brief=build_brief(employee_id,task_id)
+        call_started=perf_counter()
         output,usage=_execute_employee(task,brief)
+        if usage is not None:
+            usage={**usage,"duration_ms":round((perf_counter()-call_started)*1000)}
         return _complete(task,output,usage)
     except Exception as exc:
         # Save a recoverable checkpoint before making the task available to retry.
@@ -105,6 +108,37 @@ def budget_left(task:dict)->int:
     with connect() as db:
         used=db.execute("SELECT COALESCE(SUM(COALESCE(input_tokens,0)+COALESCE(output_tokens,0)),0) FROM usage WHERE task_id=?",(task["id"],)).fetchone()[0]
     return max(0,(task["budget_tokens"] or int(os.getenv("MAX_TOKENS_PER_TASK","20000")))-used)
+
+def run_earth_financial_analysis(task_id: str, inputs) -> dict:
+    """Run the local Python model and hand its saved report to MARS."""
+    from agents.earth.financial_analysis import analyze, render_report
+    task=_task_row(task_id)
+    if task["assigned_to"]!="EMP 005": raise ValueError("Financial modeling is restricted to EARTH tasks.")
+    if task["status"] not in {"ASSIGNED","WAITING"}: raise ExecutionConflict(f"Task must be ASSIGNED or WAITING, currently {task['status']}.")
+    with connect() as db:
+        blocked=db.execute("SELECT d.depends_on,t.status FROM dependencies d JOIN tasks t ON t.id=d.depends_on WHERE d.task_id=? AND t.status NOT IN ('APPROVED','DONE') LIMIT 1",(task_id,)).fetchone()
+    if blocked: raise ExecutionConflict(f"Dependency {blocked['depends_on']} is not approved yet (status {blocked['status']}).")
+    brief=build_brief("EMP 005",task_id)
+    result=analyze(inputs)
+    output=render_report(result)
+    stamp=NOW()
+    with transaction() as db:
+        cur=db.execute("UPDATE tasks SET status='IN_PROGRESS',updated_at=? WHERE id=? AND status IN ('ASSIGNED','WAITING')",(stamp,task_id))
+        if cur.rowcount!=1: raise ExecutionConflict("Another worker changed this task before the calculation began.")
+        db.execute("UPDATE employees SET status='WORKING' WHERE id='EMP 005'")
+        _record_execution(db,task_id,"EMP 005","Started deterministic financial analysis",f"Retrieved {len(brief['memory'])} relevant memory records","STARTED")
+        db.execute("INSERT INTO tool_executions(employee_id,task_id,tool_name,input_summary,status,result_summary,started_at,finished_at) VALUES(?,?,?,?,?,?,?,?)",("EMP 005",task_id,"python_financial_model",f"Course price ₹{inputs.course_price_inr}; base learners {inputs.learners}","SUCCEEDED",f"Recommendation {result['recommendation']}; profit ₹{result['calculations']['profit_inr']}",stamp,NOW()))
+    try:
+        completed=_complete(task,output,None,action="Calculated financial model")
+        with transaction() as db:
+            db.execute("INSERT INTO memories(employee_id,task_id,kind,content,source,verified,created_at) VALUES(?,?,?,?,?,?,?)",("EMP 005",task_id,"financial_analysis",json.dumps(result,ensure_ascii=False),"python:agents/earth/financial_analysis.py",0,NOW()))
+        return {**result,**completed}
+    except Exception as exc:
+        with transaction() as db:
+            _record_execution(db,task_id,"EMP 005","Financial model checkpointed",str(exc),"WAITING")
+            db.execute("UPDATE tasks SET status='WAITING',next_step=?,updated_at=? WHERE id=?",("Recover the saved calculation and create/retry the MARS review handoff.",NOW(),task_id))
+            db.execute("UPDATE employees SET status='WAITING' WHERE id='EMP 005'")
+        raise RuntimeError(f"The calculation was created but its final persistence step failed: {exc}") from exc
 
 def _delegate_plan(task:dict,text:str):
     try: plan=json.loads(text)
@@ -159,7 +193,7 @@ def _latest_deliverable(task_id:str)->str:
         row=db.execute("SELECT content FROM memories WHERE task_id=? AND kind='deliverable' ORDER BY created_at DESC LIMIT 1",(task_id,)).fetchone()
     return row[0] if row else "No saved deliverable was found; inspect execution history."
 
-def _complete(task:dict,output:str,usage:dict|None)->dict:
+def _complete(task:dict,output:str,usage:dict|None,action:str="Generated task deliverable")->dict:
     employee_id=task["assigned_to"]; stamp=NOW(); review_id=None
     with transaction() as db:
         db.execute("INSERT INTO memories(employee_id,task_id,kind,content,source,verified,created_at) VALUES(?,?,?,?,?,?,?)",(employee_id,task["id"],"deliverable",output,"execution",0,stamp))
@@ -168,8 +202,8 @@ def _complete(task:dict,output:str,usage:dict|None)->dict:
         next_step="MARS review outcome recorded" if employee_id=="EMP 006" else "MARS independent quality review"
         db.execute("UPDATE tasks SET status=?,review_status=?,next_step=?,updated_at=? WHERE id=?",(task_status,review_status,next_step,stamp,task["id"]))
         if usage:
-            db.execute("INSERT INTO usage(employee_id,task_id,model,input_tokens,output_tokens,cached_tokens,recorded_at) VALUES(?,?,?,?,?,?,?)",(employee_id,task["id"],usage.get("model"),usage.get("input_tokens"),usage.get("output_tokens"),usage.get("cached_tokens"),stamp))
-        _record_execution(db,task["id"],employee_id,"Generated task deliverable",f"Saved {len(output)} characters; provider usage recorded when available.","COMPLETED")
+            db.execute("INSERT INTO usage(employee_id,task_id,model,input_tokens,output_tokens,cached_tokens,cost_usd,duration_ms,recorded_at) VALUES(?,?,?,?,?,?,?,?,?)",(employee_id,task["id"],usage.get("model"),usage.get("input_tokens"),usage.get("output_tokens"),usage.get("cached_tokens"),usage.get("cost_usd"),usage.get("duration_ms"),stamp))
+        _record_execution(db,task["id"],employee_id,action,f"Saved {len(output)} characters; provider usage recorded when available.","COMPLETED")
         db.execute("UPDATE employees SET status='IDLE' WHERE id=?",(employee_id,))
         db.execute("INSERT INTO audit(actor,action,entity_type,entity_id,detail,created_at) VALUES(?,?,?,?,?,?)",(employee_id,"DELIVERABLE_SAVED","task",task["id"],f"{len(output)} characters",stamp))
         if employee_id!="EMP 006":
