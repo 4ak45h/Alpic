@@ -19,6 +19,15 @@ class CompanyApiTests(unittest.TestCase):
     def test_auth_and_reserved_seat(self):
         self.assertEqual(self.client.get("/api/bootstrap").status_code,401)
         self.assertEqual(self.client.post("/api/tasks",headers=self.auth,json={"title":"Reserved","objective":"Must not assign","assigned_to":"EMP 002"}).status_code,422)
+
+    def test_manual_task_updates_cannot_bypass_execution_or_review(self):
+        created=self.client.post("/api/tasks",headers=self.auth,json={"title":"Controlled task","objective":"A task whose status can only be completed by the workflow","assigned_to":"EMP 004"})
+        task_id=created.json()["id"]
+        for status in ("IN_PROGRESS","REVIEW","APPROVED","DONE"):
+            result=self.client.patch(f"/api/tasks/{task_id}",headers=self.auth,json={"status":status})
+            self.assertEqual(result.status_code,422,status)
+        cancelled=self.client.patch(f"/api/tasks/{task_id}",headers=self.auth,json={"status":"CANCELLED"})
+        self.assertEqual(cancelled.status_code,200)
     def test_task_queue_and_approval_decision(self):
         response=self.client.post("/api/commands",headers=self.auth,json={"objective":"Review Indian online math learning demand with evidence"})
         self.assertEqual(response.status_code,202)

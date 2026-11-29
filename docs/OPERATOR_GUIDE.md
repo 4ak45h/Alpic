@@ -34,7 +34,7 @@ Browser (Next.js UI)
 | Command Center | Shows employee cards, current tasks, recent activity, and lets you queue an objective for SUN. | Queueing an objective does not start it automatically. You must open its task and press Run. |
 | Employee Directory | Lists employees and their current status; opens a profile. | EMP 002 is deliberately inactive/reserved. |
 | Employee Profile | Shows the official employee image, role, status, and assigned task history. | Editing employee prompts and permissions is not implemented in the UI. |
-| Task Manager | Creates assignments, filters by employee, shows task status, starts eligible tasks, and exposes EARTH's model on EARTH tasks. | The status arrow is a manual status edit; it does not run work or verify a deliverable. |
+| Task Manager | Creates assignments, filters by employee, shows task status, starts eligible tasks, exposes EARTH's model on EARTH tasks, and allows queued/blocked tasks to be cancelled. | Only the runner/review workflow can mark work in progress, under review, approved, or done. |
 | Communication Center | Sends a CEO note to an active employee, stores the message, and copies it to that employee's memory. | This is internal database communication, not email, Slack, or an automatic agent conversation loop. |
 | Approval Center | Creates a request with requester, optional task, reason, proposed action, evidence, and consequences; shows pending requests and decision history; lets the CEO approve, reject, or request changes. | The record is an auditable decision only; external actions are not wired to execute. |
 | Company Memory | Searches saved continuity records and shows source/verification labels. | It is a bounded record search, not semantic/pgvector retrieval. |
@@ -165,7 +165,7 @@ Protected API calls use `Authorization: Bearer <CEO_API_TOKEN>`. A failing auth 
 | `GET /api/resources` | Aggregates model calls, input/output/cached tokens, recorded cost, duration, employee totals, active task budgets, and tool outcomes. CEO token required. |
 | `POST /api/commands` | Saves a CEO objective as a high-priority SUN task. It does not run SUN. |
 | `POST /api/tasks` | Creates and assigns an active employee task; the API rejects EMP 002. |
-| `PATCH /api/tasks/{id}` | Changes a task status. This is administrative status editing, not execution or approval evidence. |
+| `PATCH /api/tasks/{id}` | Cancels an ASSIGNED, WAITING, or BLOCKED task. Execution and review states cannot be set manually. |
 | `POST /api/tasks/{id}/run` | Manually starts a provider-backed employee run. |
 | `POST /api/tasks/{id}/earth-analysis` | Runs EARTH's local financial model for an EMP 005 task. |
 | `GET/POST /api/messages` | Lists or sends internal structured messages. |

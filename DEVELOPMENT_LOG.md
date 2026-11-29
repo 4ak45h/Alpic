@@ -38,6 +38,13 @@
 - Approval records document decisions; they do not invoke external actions or gate external services that are not integrated.
 - Backend suite — 19 tests passed; production frontend build and Python compilation passed.
 
+## 2026-11-29 — Prevent manual task review bypass
+
+- Restricted manual task status updates to cancellation of queued or blocked work. Only the execution and review runner can mark a task in progress, reviewed, approved, or done.
+- Updated task cards to expose cancellation instead of misleading status-advance controls.
+- Added API regression coverage for attempts to manually set execution/review states.
+- Backend suite — 20 tests passed; production frontend build and Python compilation passed.
+
 ## 2026-11-20 — Initial local implementation
 
 ### Implemented

@@ -37,7 +37,7 @@ class TaskIn(BaseModel):
     priority: Literal["Low","Normal","High","Urgent"] = "Normal"
     due_at: str | None = None
     budget_tokens: int | None = Field(default=None,ge=1,le=1000000)
-class StatusIn(BaseModel): status: Literal["TODO","ASSIGNED","IN_PROGRESS","WAITING","REVIEW","REVISION","APPROVED","DONE","BLOCKED","FAILED","CANCELLED"]
+class StatusIn(BaseModel): status: Literal["CANCELLED"]
 class ApprovalIn(BaseModel):
     employee_id: str
     task_id: str | None = None
@@ -95,8 +95,9 @@ def command(body: CommandIn, actor=Depends(auth)):
 @app.patch("/api/tasks/{task_id}")
 def update_task(task_id: str, body: StatusIn, actor=Depends(auth)):
     with transaction() as db:
-        row=db.execute("SELECT id FROM tasks WHERE id=?",(task_id,)).fetchone()
+        row=db.execute("SELECT id,status FROM tasks WHERE id=?",(task_id,)).fetchone()
         if not row: raise HTTPException(404,"Task not found.")
+        if row["status"] not in {"ASSIGNED","WAITING","BLOCKED"}: raise HTTPException(409,"Only queued or blocked tasks can be cancelled manually; execution and review statuses are managed by the workflow.")
         db.execute("UPDATE tasks SET status=?,updated_at=? WHERE id=?",(body.status,now(),task_id)); audit(db,actor,"TASK_STATUS_CHANGED","task",task_id,body.status)
     return {"id":task_id,"status":body.status}
 @app.post("/api/tasks/{task_id}/run")
