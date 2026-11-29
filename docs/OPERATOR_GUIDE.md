@@ -36,7 +36,7 @@ Browser (Next.js UI)
 | Employee Profile | Shows the official employee image, role, status, and assigned task history. | Editing employee prompts and permissions is not implemented in the UI. |
 | Task Manager | Creates assignments, filters by employee, shows task status, starts eligible tasks, and exposes EARTH's model on EARTH tasks. | The status arrow is a manual status edit; it does not run work or verify a deliverable. |
 | Communication Center | Sends a CEO note to an active employee, stores the message, and copies it to that employee's memory. | This is internal database communication, not email, Slack, or an automatic agent conversation loop. |
-| Approval Center | Shows pending decisions and lets the CEO approve, reject, or request changes. | The UI to create a new approval request and a complete decision-history view are not implemented. External actions are not wired to execute. |
+| Approval Center | Creates a request with requester, optional task, reason, proposed action, evidence, and consequences; shows pending requests and decision history; lets the CEO approve, reject, or request changes. | The record is an auditable decision only; external actions are not wired to execute. |
 | Company Memory | Searches saved continuity records and shows source/verification labels. | It is a bounded record search, not semantic/pgvector retrieval. |
 | Resource Monitor | Shows recorded provider tokens, recorded costs if present, completed call duration, task token budgets, and tool outcomes. | A cost is unpriced unless an actual cost value exists; no current model price is inferred. |
 | Reports & Analytics | Summarizes recorded task counts, completions, and recorded spend. | Metrics are based on database records, not forecasts or independently verified company results. |
@@ -125,6 +125,16 @@ Do not include student names, contact details, assessment records, or other sens
 - If MARS requests a revision or rejects a deliverable, a revision task is created for the original employee. There are at most two automated revision rounds; after that, the task is blocked and escalated to the CEO.
 - If credentials or a tool fail, the task should return to `WAITING` with a next step. Fix the underlying issue and run it again. Do not create duplicate tasks just because a run took time.
 
+### Record a CEO decision
+
+1. Open **Approval Center** and choose **New approval request**.
+2. Select the active employee making the request. Optionally link the related task.
+3. Write the reason, proposed action, supporting evidence, and potential consequences. A vague proposal without evidence is difficult to assess.
+4. Save it. The record appears under **Waiting for your decision**; no external action is taken.
+5. Choose **Approve record**, **Reject**, or **Request changes**. Add a short CEO note when prompted. The decision is one-time, audited, and appears in **Decision history**.
+
+An approval record is currently an audit/workflow record. It does not publish a draft, spend money, send a message outside ALPIC, or deploy software.
+
 ### Employee capability guide
 
 | Employee | Use for | What actually runs today |
@@ -159,7 +169,7 @@ Protected API calls use `Authorization: Bearer <CEO_API_TOKEN>`. A failing auth 
 | `POST /api/tasks/{id}/run` | Manually starts a provider-backed employee run. |
 | `POST /api/tasks/{id}/earth-analysis` | Runs EARTH's local financial model for an EMP 005 task. |
 | `GET/POST /api/messages` | Lists or sends internal structured messages. |
-| `GET/POST /api/approvals` and `POST /api/approvals/{id}/decision` | Lists/creates approval records and records one-time CEO decisions. The UI currently exposes decisions, not request creation. |
+| `GET/POST /api/approvals` and `POST /api/approvals/{id}/decision` | Lists/creates validated approval records (including `status=ALL` history) and records one-time CEO decisions. |
 | `GET/POST /api/memory` | Searches or appends continuity records. |
 | `GET /api/audit` | Reads recent audit records. |
 
@@ -177,11 +187,11 @@ FastAPI validates many request shapes. Common response codes: `401` authenticati
 
 ## 5. Limitations and CEO control
 
-The capabilities below are **not implemented as production systems**: PostgreSQL adapter/migrations, durable job queue, automatic retries/restart recovery service, production user accounts/roles, rate limiting, global/daily/monthly budgets, configured token-to-dollar pricing, full-page research retrieval, spreadsheet/document processing, sandboxed JUPITER execution, isolated Git branches, automatic resource alerts, configurable employee prompt UI, database backup automation, deployment integrations, publishing, advertising spend, and external messaging.
+The capabilities below are **not implemented as production systems**: PostgreSQL adapter/migrations, durable job queue, automatic retries/restart recovery service, production user accounts/roles, rate limiting, global/daily/monthly budgets, configured token-to-dollar pricing, full-page research retrieval, spreadsheet/document processing, sandboxed JUPITER execution, isolated Git branches, automatic resource alerts, configurable employee prompt UI, database backup automation, production enforcement that gates future external integrations on approvals, deployment integrations, publishing, advertising spend, and external messaging.
 
 OpenAI/Tavily model calls are synchronous and manually triggered. A browser/API timeout or machine shutdown can interrupt a request; checkpoints improve recovery but are not a queue. Token usage is saved for completed provider responses; actual API expenditure remains unknown unless a cost is recorded. The local bearer token is shared and stored in browser `sessionStorage`, so use ALPIC OS only on a trusted local machine/network. Do not expose port 8000 to the public internet.
 
-Approval records can be created through the API, but there is no approval-request creation form in the current UI and external operations are not connected. Therefore, treating an approval record as a live external action would be incorrect. Keep final control over money, strategy, sensitive data, publishing, external contact, and deployments.
+The Approval Center now creates and lists requests, validates that a requester is an active employee, checks an optional linked task, and shows recorded decisions. An approval record does not execute an external operation. Keep final control over money, strategy, sensitive data, publishing, external contact, and deployments.
 
 ## 6. Troubleshooting
 
@@ -223,7 +233,7 @@ For a dependable company system, the practical sequence is:
 3. Implement PostgreSQL migrations/adapter and a tested backup/restore procedure before multiple users or production deployment.
 4. Complete and test employee-specific tool implementations, starting with reliable web page retrieval, document/spreadsheet tools, and auditable financial pricing.
 5. Build a JUPITER sandbox with network/filesystem/resource limits and per-task Git worktrees; never run model-authored shell code on the host.
-6. Finish approval request creation/history and ensure protected actions are actually gated by approvals.
+6. Ensure protected external actions are gated by approvals when those integrations are introduced; approval records alone currently do not execute or prevent an outside action.
 7. Add global spend limits, provider-specific cost rates, alerts, and operational monitoring.
 8. Add end-to-end tests for the manual task lifecycle and real-provider smoke tests in a separate, explicitly budgeted environment.
 

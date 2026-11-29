@@ -25,6 +25,7 @@
 - [x] EARTH course-feasibility model with traceable formulas, validated CEO inputs and MARS review handoff.
 - [x] Preserve official employee logo files and verify ID-to-logo mappings plus extracted-original hashes.
 - [x] Resource monitor backed by persisted provider usage, model-call duration and active task token budgets; missing price data remains explicitly unpriced.
-- [ ] CEO approval creation UI, decision history UI and delegated task dependencies/review links.
+- [x] CEO approval creation UI and decision history; active requester and linked-task validation.
+- [ ] Delegated task dependency/review links and enforceable approval gates for future external operations.
 - [ ] Editable instruction/settings storage and production backup operations.
 - [x] Mocked-provider workflow validation; credential-gated real integrations remain untested.

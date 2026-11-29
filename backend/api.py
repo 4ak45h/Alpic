@@ -38,7 +38,13 @@ class TaskIn(BaseModel):
     due_at: str | None = None
     budget_tokens: int | None = Field(default=None,ge=1,le=1000000)
 class StatusIn(BaseModel): status: Literal["TODO","ASSIGNED","IN_PROGRESS","WAITING","REVIEW","REVISION","APPROVED","DONE","BLOCKED","FAILED","CANCELLED"]
-class ApprovalIn(BaseModel): employee_id: str; task_id: str | None = None; reason: str; proposed_action: str; evidence: str; consequences: str
+class ApprovalIn(BaseModel):
+    employee_id: str
+    task_id: str | None = None
+    reason: str = Field(min_length=2,max_length=3000)
+    proposed_action: str = Field(min_length=2,max_length=1000)
+    evidence: str = Field(min_length=2,max_length=5000)
+    consequences: str = Field(min_length=2,max_length=3000)
 class ApprovalDecision(BaseModel): decision: Literal["APPROVE","REJECT","REQUEST_CHANGES"]; note: str = Field(min_length=2,max_length=3000)
 class MessageIn(BaseModel): recipient: str; task_id: str | None = None; type: str; subject: str; content: str; priority: Literal["Low","Normal","High","Critical"] = "Normal"; required_action: str | None = None
 class MemoryIn(BaseModel): employee_id: str; task_id: str | None = None; kind: str; content: str; source: str | None = None; verified: bool = False
@@ -131,13 +137,20 @@ def send_message(body: MessageIn, actor=Depends(auth)):
         db.execute("INSERT INTO memories(employee_id,task_id,kind,content,source,verified,created_at) VALUES(?,?,?,?,?,?,?)",(body.recipient,body.task_id,"message",body.content,mid,1,stamp)); audit(db,actor,"MESSAGE_SENT","message",mid,body.subject)
     return {"id":mid,"created_at":stamp}
 @app.get("/api/approvals")
-def list_approvals(status: str="PENDING", _=Depends(auth)):
-    with connect() as db: return dicts(db.execute("SELECT * FROM approvals WHERE status=? ORDER BY created_at DESC",(status,)).fetchall())
+def list_approvals(status: Literal["PENDING","APPROVED","REJECTED","CHANGES_REQUESTED","ALL"]="PENDING", _=Depends(auth)):
+    with connect() as db:
+        if status=="ALL": return dicts(db.execute("SELECT * FROM approvals ORDER BY created_at DESC").fetchall())
+        return dicts(db.execute("SELECT * FROM approvals WHERE status=? ORDER BY created_at DESC",(status,)).fetchall())
 @app.post("/api/approvals",status_code=201)
-def request_approval(body: ApprovalIn, _=Depends(auth)):
+def request_approval(body: ApprovalIn, actor=Depends(auth)):
+    active={employee["id"] for employee in EMPLOYEES if employee["id"]!="EMP 002"}
+    if body.employee_id not in active: raise HTTPException(422,"Approval requester must be an active employee.")
+    if body.task_id:
+        with connect() as db:
+            if not db.execute("SELECT 1 FROM tasks WHERE id=?",(body.task_id,)).fetchone(): raise HTTPException(404,"Linked task not found.")
     aid="APR-"+uuid.uuid4().hex[:8].upper(); stamp=now()
     with transaction() as db:
-        db.execute("INSERT INTO approvals(id,employee_id,task_id,reason,proposed_action,evidence,consequences,created_at) VALUES(?,?,?,?,?,?,?,?)",(aid,body.employee_id,body.task_id,body.reason,body.proposed_action,body.evidence,body.consequences,stamp)); audit(db,"EMPLOYEE","APPROVAL_REQUESTED","approval",aid,body.proposed_action)
+        db.execute("INSERT INTO approvals(id,employee_id,task_id,reason,proposed_action,evidence,consequences,created_at) VALUES(?,?,?,?,?,?,?,?)",(aid,body.employee_id,body.task_id,body.reason,body.proposed_action,body.evidence,body.consequences,stamp)); audit(db,actor,"APPROVAL_REQUESTED","approval",aid,body.proposed_action)
     return {"id":aid,"status":"PENDING"}
 @app.post("/api/approvals/{approval_id}/decision")
 def decide_approval(approval_id: str, body: ApprovalDecision, actor=Depends(auth)):

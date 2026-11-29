@@ -25,7 +25,7 @@ For a detailed walkthrough of every screen and service, environment setup, task 
 - MERCURY's Tavily search, source-linked deliverable and search-call logging; no credentials/results means no report is invented.
 - Provider-reported input/output/cached tokens, review and revision tasks, and MARS feedback handoff to the original employee's memory.
 - SATURN's deterministic operational snapshot without an LLM call.
-- CEO approval queue with one-time approve, reject and request-changes decisions.
+- CEO approval request form, evidence/consequence review, decision history, and one-time approve, reject and request-changes decisions (approval records do not execute external actions).
 - Structured internal messages copied into the recipient's memory namespace.
 - Employee-specific memory, bounded task-context construction, source/verification labels and recoverable execution checkpoints.
 - EARTH deterministic course-feasibility model from CEO-entered INR inputs, including break-even, unit contribution, acquisition cost and optional scenarios; results are saved as a deliverable and handed to MARS for independent review.

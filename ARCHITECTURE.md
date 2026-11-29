@@ -21,7 +21,7 @@ Memory rows preserve employee ID, task ID, event type, source, verification stat
 
 ## Human control
 
-Task and draft operations are available to the CEO. Restricted action requests are recorded in an approval queue. A decision is one-time and audit logged. There are currently no publish, spend, external-send, production-deploy or record-deletion integrations exposed to agents.
+Task and draft operations are available to the CEO. Approval records validate an active employee and optional task reference, retain evidence and consequences, and support one-time decisions plus history. Decisions are audit logged. There are currently no publish, spend, external-send, production-deploy or record-deletion integrations exposed to agents; approval records do not themselves execute or gate an external system.
 
 EARTH's `/api/tasks/{task_id}/earth-analysis` endpoint accepts bounded, validated financial inputs only for EMP 005 tasks. The Python formulas do not fetch external data or invent defaults beyond zero-valued optional cost fields. The report and inputs are persisted and routed to a MARS review task.
 

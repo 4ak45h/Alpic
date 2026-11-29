@@ -23,6 +23,21 @@
 - `python -m compileall -q backend proxy_brain agents` and `git diff --check` — passed.
 - No live OpenAI or Tavily request was made; the local test suite uses mocked integrations.
 
+## 2026-11-29 — Approval request and decision history UI
+
+### Implemented
+
+- Added an approval request form that records the requester, optional task, reason, proposed action, supporting evidence, and consequences.
+- Added complete decision history through the approval API and UI.
+- Validated active requesters and existing linked tasks; reserved EMP 002 cannot request an approval.
+- Corrected audit attribution so a CEO-created approval request is recorded under the authenticated CEO actor.
+
+### Verification boundary
+
+- Backend health reported OpenAI and Tavily as not configured at the time of this check. No provider credentials were read or displayed and no live paid API request was made.
+- Approval records document decisions; they do not invoke external actions or gate external services that are not integrated.
+- Backend suite — 19 tests passed; production frontend build and Python compilation passed.
+
 ## 2026-11-20 — Initial local implementation
 
 ### Implemented

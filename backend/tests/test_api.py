@@ -30,6 +30,16 @@ class CompanyApiTests(unittest.TestCase):
         decided=self.client.post(f"/api/approvals/{approval_id}/decision",headers=self.auth,json={"decision":"REQUEST_CHANGES","note":"Remove unverified outcomes"})
         self.assertEqual(decided.json()["status"],"CHANGES_REQUESTED")
         self.assertEqual(self.client.post(f"/api/approvals/{approval_id}/decision",headers=self.auth,json={"decision":"APPROVE","note":"ok"}).status_code,409)
+        history=self.client.get("/api/approvals?status=ALL",headers=self.auth)
+        self.assertEqual(history.status_code,200)
+        self.assertTrue(any(row["id"]==approval_id and row["status"]=="CHANGES_REQUESTED" for row in history.json()))
+
+    def test_approval_request_validates_active_employee_and_linked_task(self):
+        body={"employee_id":"EMP 002","reason":"Need decision","proposed_action":"Publish campaign","evidence":"Draft review","consequences":"Public release"}
+        self.assertEqual(self.client.post("/api/approvals",headers=self.auth,json=body).status_code,422)
+        body["employee_id"]="EMP 004"
+        body["task_id"]="MISSING-TASK"
+        self.assertEqual(self.client.post("/api/approvals",headers=self.auth,json=body).status_code,404)
 
     @patch.dict(os.environ,{"OPENAI_API_KEY":"","TAVILY_API_KEY":""})
     def test_run_without_credentials_saves_waiting_checkpoint(self):

@@ -51,7 +51,7 @@ class EmployeeAssetTests(unittest.TestCase):
             "<EmployeeAvatar employee={e}",
             "<EmployeeAvatar employee={employee}",
             "employeeId={a.actor}",
-            "employeeId={a.employee_id}",
+            "employeeId={row.employee_id}",
             "employeeId={m.sender}",
             "employeeId={m.recipient}",
             "employeeId={m.employee_id}",
