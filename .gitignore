@@ -2,6 +2,10 @@ node_modules/
 .next/
 __pycache__/
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 data/
 *.sqlite3
 .design-reference/

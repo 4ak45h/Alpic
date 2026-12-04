@@ -45,3 +45,86 @@ CEO auth is a shared bearer token for this local starter, not a production ident
 Run all local checks with `python -m unittest backend.tests.test_proxy_brain backend.tests.test_api backend.tests.test_workflow -v`. Frontend build: `npm run build`. Backend install/start commands are above. Mocked provider workflows are tested; no real-provider smoke test was run because credentials are not configured.
 
 The Stitch HTML/PNG design references were extracted into `.design-reference/` for local design inspection and excluded from Git. They are not executable application code. The supplied official logos are retained under `emp_logo/` and served from `public/assets/employee-logos/`; tests verify the extracted files remain byte-identical to the served originals.
+
+## How ALPIC OS works
+
+ALPIC OS is a local development workspace, not yet an unattended autonomous company. Work is persisted in SQLite and started by the CEO from the UI. Configure provider keys on the backend only; missing providers leave tasks queued or waiting instead of inventing output.
+
+### System architecture
+
+```mermaid
+flowchart LR
+  CEO[Founder / CEO] --> UI[Next.js workspace]
+  UI -->|Bearer token| API[FastAPI]
+  API --> AUTH[CEO token check]
+  AUTH --> RUNNER[Manual task runner]
+  AUTH --> DB[(SQLite: tasks, memory, approvals, audit, usage)]
+  RUNNER --> BRAIN[Proxy Brain context + checkpoints]
+  RUNNER --> TOOLS[Employee tools]
+  TOOLS --> OPENAI[OpenAI, when configured]
+  TOOLS --> TAVILY[Tavily, for MERCURY]
+  RUNNER --> DB
+  DB --> UI
+```
+
+### Task and review workflow
+
+```mermaid
+flowchart TD
+  A[CEO writes objective] --> B[Objective queued for SUN]
+  B --> C{CEO starts SUN task}
+  C -->|No| Q[Remains assigned in Task Manager]
+  C -->|Yes| D[SUN drafts a validated plan]
+  D --> E[Specialist tasks created with SUN dependency]
+  E --> F[MARS review task created]
+  F --> G{CEO starts MARS task}
+  G -->|Approved| H[Parent approved; dependent work can be started manually]
+  G -->|Revise / reject| I[Revision task or CEO escalation]
+  H --> J[Specialist completes saved deliverable]
+  J --> K[MARS review task]
+  K --> L[CEO inspects deliverable and records decision]
+```
+
+SUN, specialists, and MARS do not run in the background. A task card's **Run** action starts one task synchronously. Provider-dependent steps need OpenAI; MERCURY additionally needs Tavily. The EARTH calculator is local and deterministic. External actions such as publishing or spending are not connected.
+
+## UI design references
+
+These are the Stitch reference screens supplied for ALPIC OS. They document the intended visual direction; they are design references, not screenshots of the currently running application.
+
+### CEO Command Center
+
+![ALPIC OS CEO command interface design](docs/assets/ui-reference/ceo-command.png)
+
+### Command Center
+
+![ALPIC OS command center design](docs/assets/ui-reference/command-center.png)
+
+### Employee Directory
+
+![ALPIC OS employee directory design](docs/assets/ui-reference/employee-directory.png)
+
+### Task Manager
+
+![ALPIC OS task manager design](docs/assets/ui-reference/task-manager.png)
+
+### Approval Center
+
+![ALPIC OS approval center design](docs/assets/ui-reference/approval-center.png)
+
+## Small milestones
+
+| Milestone | Delivered |
+| --- | --- |
+| 1. Local foundation | Next.js UI, FastAPI, SQLite persistence, CEO bearer-token gate, employee registry, and reserved EMP 002. |
+| 2. Workforce workspace | Command Center, employee directory/profile, task board, communication, company memory, and official planetary logos through one reusable avatar component. |
+| 3. Traceable task flow | Manual provider-gated runs, SUN plan delegation, MERCURY search, MARS review/revision handoff, checkpoints, and audit history. |
+| 4. Business operations | EARTH financial feasibility calculator, resource monitor, approval request/history UI, and safeguards against manually marking unreviewed tasks complete. |
+| 5. Production readiness (planned) | Durable worker queue, PostgreSQL migrations, production authentication, budget/pricing controls, and isolated JUPITER sandbox. |
+
+## Operator guide
+
+For the screen-by-screen walkthrough, setup details, employee capabilities, API route reference, task instructions, backup steps, limitations, and troubleshooting, see [docs/OPERATOR_GUIDE.md](docs/OPERATOR_GUIDE.md).
+
+## Repository
+
+GitHub: [4ak45h/Alpic](https://github.com/4ak45h/Alpic)
