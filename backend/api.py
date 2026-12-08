@@ -11,7 +11,7 @@ from .database import connect, initialize, transaction
 from .registry import EMPLOYEES
 from .runner import BudgetExhausted, ExecutionConflict, run_task
 from .runner import run_earth_financial_analysis
-from .provider import IntegrationUnavailable
+from .provider import IntegrationUnavailable, ai_configuration, ai_is_configured
 from agents.earth.financial_analysis import FinancialInputs
 
 load_dotenv()
@@ -52,7 +52,10 @@ class CommandIn(BaseModel): objective: str = Field(min_length=10,max_length=5000
 
 def dicts(rows): return [dict(r) for r in rows]
 @app.get("/api/health")
-def health(): return {"status":"ok","database":"sqlite-local","ai_configured":bool(os.getenv("OPENAI_API_KEY")),"search_configured":bool(os.getenv("TAVILY_API_KEY"))}
+def health():
+    try: ai=ai_configuration(); provider=ai["provider"]; model=ai["model"]
+    except IntegrationUnavailable: provider=os.getenv("AI_PROVIDER","openai").strip().lower() or "openai"; model=None
+    return {"status":"ok","database":"sqlite-local","ai_configured":ai_is_configured(),"ai_provider":provider,"ai_model":model,"search_configured":bool(os.getenv("TAVILY_API_KEY"))}
 @app.get("/api/bootstrap")
 def bootstrap(_=Depends(auth)):
     with connect() as db:
@@ -63,7 +66,8 @@ def bootstrap(_=Depends(auth)):
         recent=dicts(db.execute("SELECT * FROM audit ORDER BY created_at DESC LIMIT 30").fetchall())
         spend_row=db.execute("SELECT SUM(cost_usd),COUNT(cost_usd),COUNT(*) FROM usage").fetchone()
     employees=[{**e,"status":statuses.get(e["id"],e["status"])} for e in EMPLOYEES]
-    return {"employees":employees,"tasks":tasks,"approvals":approvals,"messages":messages,"activity":recent,"spend_usd":spend_row[0] if spend_row[1] else None,"usage_records":spend_row[2],"integrations":{"ai":bool(os.getenv("OPENAI_API_KEY")),"search":bool(os.getenv("TAVILY_API_KEY")),"database":"SQLite local starter"}}
+    ai_status=health()
+    return {"employees":employees,"tasks":tasks,"approvals":approvals,"messages":messages,"activity":recent,"spend_usd":spend_row[0] if spend_row[1] else None,"usage_records":spend_row[2],"integrations":{"ai":ai_status["ai_configured"],"ai_provider":ai_status["ai_provider"],"ai_model":ai_status["ai_model"],"search":bool(os.getenv("TAVILY_API_KEY")),"database":"SQLite local starter"}}
 @app.get("/api/resources")
 def resources(_=Depends(auth)):
     """Return actual recorded provider use, task token budgets and tool outcomes."""
@@ -89,9 +93,9 @@ def command(body: CommandIn, actor=Depends(auth)):
     """Persist an objective for SUN; execution requires explicitly configured provider."""
     task=TaskIn(title="CEO objective intake",objective=body.objective,assigned_to="EMP 001",priority="High")
     result=create_task(task,actor)
-    if not os.getenv("OPENAI_API_KEY"):
-        return {**result,"execution":"QUEUED","message":"SUN has the objective in the durable task queue. Configure OPENAI_API_KEY to enable agent execution."}
-    return {**result,"execution":"QUEUED","message":"Objective queued for SUN. Worker orchestration is not enabled in this milestone."}
+    if not ai_is_configured():
+        return {**result,"execution":"QUEUED","message":"SUN has the objective in the durable task queue. Configure AI_PROVIDER and its matching API key to enable agent execution."}
+    return {**result,"execution":"QUEUED","message":"Objective queued for SUN; open Task Manager and press Run to start it. Queuing alone does not call the model."}
 @app.patch("/api/tasks/{task_id}")
 def update_task(task_id: str, body: StatusIn, actor=Depends(auth)):
     with transaction() as db:

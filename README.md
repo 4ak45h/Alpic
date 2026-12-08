@@ -32,7 +32,7 @@ For a detailed walkthrough of every screen and service, environment setup, task 
 - Audit history and persisted employee registry.
 - Responsive command center, employee directory/profile, task board, communication center, approval center, memory search, a resource monitor for recorded usage and task budgets, reports and runtime settings.
 
-Agent execution is not simulated. No OpenAI or search credentials were present during setup, so no real provider run was performed. SUN objectives are queued; use the Task Manager run control to start explicit execution after configuring credentials. MERCURY requires both Tavily and OpenAI keys. Missing credentials or provider errors leave a recoverable WAITING task. Execution is synchronous and manually triggered, not an unattended durable worker. Jupiter command execution remains disabled until an isolated sandbox exists.
+Agent execution is not simulated. No live provider run is performed during setup. Set `AI_PROVIDER=openai` with `OPENAI_API_KEY`, or `AI_PROVIDER=gemini` with `GEMINI_API_KEY`; then restart the backend. SUN objectives are queued; open the SUN task in Task Manager and select **Run** to start execution. MERCURY requires Tavily plus a configured AI provider. Missing credentials or provider errors leave a recoverable WAITING task. Execution is synchronous and manually triggered, not an unattended durable worker. Jupiter command execution remains disabled until an isolated sandbox exists.
 
 ## Persistence and deployment status
 
@@ -85,7 +85,7 @@ flowchart TD
   K --> L[CEO inspects deliverable and records decision]
 ```
 
-SUN, specialists, and MARS do not run in the background. A task card's **Run** action starts one task synchronously. Provider-dependent steps need OpenAI; MERCURY additionally needs Tavily. The EARTH calculator is local and deterministic. External actions such as publishing or spending are not connected.
+SUN, specialists, and MARS do not run in the background. A task card's **Run** action starts one task synchronously. Provider-dependent steps need the selected OpenAI or Gemini provider; MERCURY additionally needs Tavily. The EARTH calculator is local and deterministic. External actions such as publishing or spending are not connected.
 
 ## UI design references
 
