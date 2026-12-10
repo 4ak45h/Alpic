@@ -1,4 +1,5 @@
 "use client";
+import { FounderAvatar } from "./FounderAvatar";
 
 type EmployeeIdentity = { id: string; name: string; color?: string } | undefined;
 const OFFICIAL_LOGOS: Record<string, string> = {
@@ -37,5 +38,6 @@ export function EmployeeAvatarById({ employeeId, employees, size = 30, fallbackL
   size?: number;
   fallbackLabel?: string;
 }) {
+  if (employeeId === "CEO") return <FounderAvatar size={size} />;
   return <EmployeeAvatar employee={employees.find((employee) => employee?.id === employeeId)} size={size} fallbackLabel={fallbackLabel || employeeId} />;
 }
