@@ -12,18 +12,19 @@ def ai_configuration() -> dict:
     requested=os.getenv("AI_PROVIDER", "").strip().lower()
     openai_key=os.getenv("OPENAI_API_KEY", "").strip()
     gemini_key=os.getenv("GEMINI_API_KEY", "").strip()
+    google_key=os.getenv("GOOGLE_API_KEY", "").strip()
     if requested and requested not in {"openai", "gemini"}:
         raise IntegrationUnavailable("AI_PROVIDER must be either 'openai' or 'gemini'.")
 
-    # Accept a Gemini key entered in the old OPENAI_API_KEY field so changing
-    # providers does not require guessing a new variable name. AI_PROVIDER wins.
+    # Accept common Google variable names and the old OPENAI_API_KEY field when
+    # Gemini is explicitly selected, so changing providers does not expose keys.
     gemini_key_in_legacy_field=bool(openai_key.startswith("AIza"))
-    provider=requested or ("gemini" if gemini_key or gemini_key_in_legacy_field else "openai")
+    provider=requested or ("gemini" if gemini_key or google_key or gemini_key_in_legacy_field else "openai")
     if provider=="gemini":
-        key=gemini_key or (openai_key if gemini_key_in_legacy_field else "")
+        key=gemini_key or google_key or openai_key
         if not key:
             raise IntegrationUnavailable("Gemini is selected but GEMINI_API_KEY is not configured. Add your Google AI Studio key there; do not paste it into chat.")
-        return {"provider":"gemini","key":key,"model":os.getenv("GEMINI_MODEL","gemini-2.5-flash"),"base_url":GEMINI_BASE_URL}
+        return {"provider":"gemini","key":key,"model":os.getenv("GEMINI_MODEL","gemini-3.1-flash-lite"),"base_url":GEMINI_BASE_URL}
 
     if not openai_key:
         raise IntegrationUnavailable("OpenAI is selected but OPENAI_API_KEY is not configured. Set AI_PROVIDER=gemini and GEMINI_API_KEY to use Gemini.")

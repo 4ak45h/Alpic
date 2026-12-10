@@ -76,16 +76,16 @@ Put the generated value in the local `.env` as `CEO_API_TOKEN`. Do not paste tha
 | --- | --- | --- |
 | `CEO_API_TOKEN` | Yes | Shared bearer token used by the CEO UI/API. Use a unique, strong value. |
 | `DATABASE_URL` | Local default | Keep `sqlite:///./data/alpic.db`. PostgreSQL URLs are rejected by the current adapter. |
-| `AI_PROVIDER` | Optional | Select `openai` or `gemini`. If unset, Gemini is auto-detected when `GEMINI_API_KEY` is set or a Google AI Studio key remains in `OPENAI_API_KEY`. |
+| `AI_PROVIDER` | Optional | Select `openai` or `gemini`. If unset, Gemini is auto-detected when a Gemini key is present. |
 | `OPENAI_API_KEY` | For OpenAI model calls | Server-side OpenAI credential. Keep blank if you are not enabling model calls. |
 | `OPENAI_MODEL` | Optional | OpenAI model name; defaults to `gpt-4.1-mini`. Confirm your account supports it. |
-| `GEMINI_API_KEY` | For Gemini model calls | Server-side Google AI Studio credential. Never paste credentials into chat. |
-| `GEMINI_MODEL` | Optional | Gemini model name; defaults to `gemini-2.5-flash`. Confirm it is available to your AI Studio project. |
+| `GEMINI_API_KEY` | For Gemini model calls | Preferred server-side Google AI Studio credential. `GOOGLE_API_KEY` is also accepted; with `AI_PROVIDER=gemini`, a key in the legacy `OPENAI_API_KEY` field is accepted too. Never paste credentials into chat. |
+| `GEMINI_MODEL` | Optional | Gemini model name; defaults to `gemini-3.1-flash-lite`, a current low-cost model. Confirm it is available to your AI Studio project. |
 | `TAVILY_API_KEY` | For MERCURY | Server-side Tavily search credential. MERCURY also needs a configured AI provider to write the report. |
 | `MAX_TOKENS_PER_TASK` | Recommended | Default per-task token cap when a task has no individual budget. A task stops before starting a model call if exhausted or fewer than 256 tokens remain. |
 | `API_HOST`, `API_PORT` | Optional in example | The documented launch command uses `127.0.0.1:8000`; change the Uvicorn command explicitly if changing the port. |
 
-Do not set provider keys or `TAVILY_API_KEY` as `NEXT_PUBLIC_*`: those values would be exposed to the browser. For Gemini, set `AI_PROVIDER=gemini` and `GEMINI_API_KEY` (or leave `AI_PROVIDER` blank and use `GEMINI_API_KEY`); restart the backend after changing `.env`. `NEXT_PUBLIC_API_URL` is a frontend-only optional setting if the API is not at `http://localhost:8000`; restart Next.js after changing it. CORS is currently allowed for `localhost:3000` and `127.0.0.1:3000` only.
+Do not set provider keys or `TAVILY_API_KEY` as `NEXT_PUBLIC_*`: those values would be exposed to the browser. For Gemini, set `AI_PROVIDER=gemini` and add the key to `GEMINI_API_KEY`, `GOOGLE_API_KEY`, or the legacy `OPENAI_API_KEY` field; restart the backend after changing `.env`. `NEXT_PUBLIC_API_URL` is a frontend-only optional setting if the API is not at `http://localhost:8000`; restart Next.js after changing it. CORS is currently allowed for `localhost:3000` and `127.0.0.1:3000` only.
 
 ### Start the application
 
